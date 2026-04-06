@@ -30,7 +30,7 @@ void normalizeVertices(std::vector<float>& vertices) {
     float minY = vertices[1], maxY = vertices[1];
     float minZ = vertices[2], maxZ = vertices[2];
 
-    for (size_t i = 0; i < vertices.size(); i += 3) {
+    for (size_t i = 0; i < vertices.size(); i += 6) {
         float x = vertices[i];
         float y = vertices[i + 1];
         float z = vertices[i + 2];
@@ -57,7 +57,7 @@ void normalizeVertices(std::vector<float>& vertices) {
 
     float scale = 1.8f / maxSize;
 
-    for (size_t i = 0; i < vertices.size(); i += 3) {
+    for (size_t i = 0; i < vertices.size(); i += 6) {
         vertices[i]     = (vertices[i]     - centerX) * scale;
         vertices[i + 1] = (vertices[i + 1] - centerY) * scale;
         vertices[i + 2] = (vertices[i + 2] - centerZ) * scale;
@@ -70,10 +70,12 @@ struct Object {
     unsigned int VAO = 0;
     unsigned int numVertices = 0;
     glm::vec3 center = glm::vec3(0.0f);
+    glm::vec3 color = glm::vec3(0.0f, 0.0f, 1.0f);
+
 };
 
 void setObj(Object& obj) {
-    obj.numVertices = obj.vertices.size() / 3;
+    obj.numVertices = obj.vertices.size() / 6; // account for the normals
 
     glGenVertexArrays(1, &obj.VAO);
     glGenBuffers(1, &obj.VBO);
@@ -83,8 +85,13 @@ void setObj(Object& obj) {
     glBindBuffer(GL_ARRAY_BUFFER, obj.VBO);
     glBufferData(GL_ARRAY_BUFFER, obj.vertices.size() * sizeof(float), obj.vertices.data(), GL_STATIC_DRAW);
 
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    // vertex position
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
+
+    // the normals
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
@@ -98,14 +105,15 @@ const unsigned int SCR_WIDTH = 800;
 const unsigned int SCR_HEIGHT = 600;
 
 // edit vertex and fragment shader to account for the new colors
-std::string vs = importShaders("../source.vs");
-std::string fs = importShaders("../source.fs");
+std::string vs = importShaders("./source.vs");
+std::string fs = importShaders("./source.fs");
 
 const char* vertexShaderSource = vs.c_str();
 const char* fragmentShaderSource = fs.c_str();
 
 // part d
-float posx = 0.0f, posy = 0.0f, posz = 0.0f;
+//float posx = 0.0f, posy = 0.0f, posz = 0.0f;
+glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f);
 float rotX = 0.0f, rotY = 0.0f, rotZ = 0.0f;
 float global_scale = 1.0f;
 
@@ -186,24 +194,25 @@ int main()
     // set up vertex data (and buffer(s)) and configure vertex attributes
     // ------------------------------------------------------   ------------
     Object obj1;
-    Object obj2;
+    //Object obj2;
 
     //std::vector<float> vertices;
 
 
-    if (!loadFile("../f-16.obj", obj1.vertices)) {
+    if (!loadFile("./f-16.obj", obj1.vertices)) {
         return -1;
     }
-    if (!loadFile("../pawn.obj", obj2.vertices)) {
-        return -1;
-    }
+    // if (!loadFile("./pawn.obj", obj2.vertices)) {
+    //     return -1;
+    // }
     normalizeVertices(obj1.vertices);
-    normalizeVertices(obj2.vertices);
+    //normalizeVertices(obj2.vertices);
     obj1.center = glm::vec3(-0.8f, 0.0f, 0.0f);
-    obj2.center = glm::vec3(0.8f,0.0f,0.0f);
+
+    //obj2.center = glm::vec3(0.8f,0.0f,0.0f);
 
     setObj(obj1);
-    setObj(obj2);
+    //setObj(obj2);
     //unsigned int numVertices = vertices.size() / 3;
 
     // unsigned int VBO, VAO;
@@ -237,10 +246,33 @@ int main()
 
     // get uniform location
     int gpuMatrix = glGetUniformLocation(shaderProgram, "modelmatrix");
+    int perspectiveMatrix = glGetUniformLocation(shaderProgram, "perspective");
 
+    // get color uniform
+    int color = glGetUniformLocation(shaderProgram, "objColor");
+    // get lighting variables
+    int lightpos = glGetUniformLocation(shaderProgram, "lightPosition");
+    int lightcolor = glGetUniformLocation(shaderProgram, "lightColor");
+
+    int cameraPosition = glGetUniformLocation(shaderProgram, "cameraPosition");
+    // set the near and far values for perspective projection and send to the fragment shader
+    float near = 0.1f;
+    float far = 50.0f;
+
+    glm::vec3 lightPosition = glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
+    glUseProgram(shaderProgram); // to set the perspective variables
+
+    int near_FS = glGetUniformLocation(shaderProgram, "near");
+    int far_FS = glGetUniformLocation(shaderProgram, "far");
+
+    glUniform1f(near_FS, near);
+    glUniform1f(far_FS, far);
+    glUniform3f(color, obj1.color.x, obj1.color.y, obj1.color.z);
+
+    glUniform3f(lightpos, lightPosition.x, lightPosition.y, lightPosition.z);
+    glUniform3f(lightcolor, lightColor.x, lightColor.y, lightColor.z);
     //std::vector<float> newVs; cpu
-    // render loop
-    // -----------
     // render loop
     // -----------
     while (!glfwWindowShouldClose(window))
@@ -248,36 +280,43 @@ int main()
         processInput(window);
 
         // animation
-        if (isOrbiting) {
-            orbitAngle += 0.01f;
-        }
+        // if (isOrbiting) {
+        //     orbitAngle += 0.01f;
+        // }
 
         // Calculate the model view
         glm::mat4 modelView = glm::mat4(1.0f);
-        modelView = glm::translate(modelView, glm::vec3(posx, posy, posz));
+        modelView = glm::translate(modelView, position);
         modelView = glm::rotate(modelView, rotX, glm::vec3(1.0f, 0.0f, 0.0f));
         modelView = glm::rotate(modelView, rotY, glm::vec3(0.0f, 1.0f, 0.0f));
         modelView = glm::rotate(modelView, rotZ, glm::vec3(0.0f, 0.0f, 1.0f));
         modelView = glm::scale(modelView, glm::vec3(global_scale, global_scale, global_scale));
 
-        glm::vec3 midpoint = (obj1.center + obj2.center) * 0.5f;
-        glm::vec3 axis = glm::normalize(obj2.center - obj1.center);
+        // now apply perspective projection (HW4)
 
-        glm::mat4 orbit = glm::mat4(1.0f);
-        orbit = glm::translate(orbit, midpoint);
-        orbit = glm::rotate(orbit, orbitAngle, axis);
-        orbit = glm::translate(orbit, -midpoint);
+        glm::mat4 perspective = glm::perspective(glm::radians(70.0f), (float)SCR_WIDTH / (float)SCR_HEIGHT, near, far);
+        // for z-buffer testing, need to transform the values of view-space z values to the range 0-1 thats in the depth buffer, pass in near far to fs
+
+
+        // for rotation/animation
+        // glm::vec3 midpoint = (obj1.center + obj2.center) * 0.5f;
+        // glm::vec3 axis = glm::normalize(obj2.center - obj1.center);
+
+        // glm::mat4 orbit = glm::mat4(1.0f);
+        // orbit = glm::translate(orbit, midpoint);
+        // orbit = glm::rotate(orbit, orbitAngle, axis);
+        // orbit = glm::translate(orbit, -midpoint);
 
         // apply orbit then user controls
-        glm::mat4 model1 = glm::mat4(1.0f);
-        model1 = glm::translate(model1, obj1.center);
-        model1 = orbit * model1;
-        model1 = modelView * model1;
+        // glm::mat4 model1 = glm::mat4(1.0f);
+        // model1 = glm::translate(model1, obj1.center);
+        // //model1 = orbit * model1;
+        // model1 = allProjections * model1;
 
-        glm::mat4 model2 = glm::mat4(1.0f);
-        model2 = glm::translate(model2, obj2.center);
-        model2 = orbit * model2;
-        model2 = modelView * model2;
+        // glm::mat4 model2 = glm::mat4(1.0f);
+        // model2 = glm::translate(model2, obj2.center);
+        // model2 = orbit * model2;
+        // model2 = allProjections * model2;
 
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // Make sure Depth Buffer is cleared too!
@@ -286,13 +325,15 @@ int main()
 
         // Draw first obj
         glBindVertexArray(obj1.VAO);
-        glUniformMatrix4fv(gpuMatrix, 1, GL_FALSE, glm::value_ptr(model1));
+        glUniformMatrix4fv(gpuMatrix, 1, GL_FALSE, glm::value_ptr(modelView));
+        glUniformMatrix4fv(perspectiveMatrix, 1, GL_FALSE, glm::value_ptr(perspective));
+        glUniform3f(cameraPosition, position.x, position.y, position.z);
         glDrawArrays(GL_TRIANGLES, 0, obj1.numVertices);
 
         // Draw second obj
-        glBindVertexArray(obj2.VAO);
-        glUniformMatrix4fv(gpuMatrix, 1, GL_FALSE, glm::value_ptr(model2));
-        glDrawArrays(GL_TRIANGLES, 0, obj2.numVertices);
+        // glBindVertexArray(obj2.VAO);
+        // glUniformMatrix4fv(gpuMatrix, 1, GL_FALSE, glm::value_ptr(model2));
+        //glDrawArrays(GL_TRIANGLES, 0, obj2.numVertices);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -318,12 +359,16 @@ void processInput(GLFWwindow *window)
         glfwSetWindowShouldClose(window, true);
 
     // translation with WASD
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) posx -= 0.01f;
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) posx += 0.01f;
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) posy += 0.01f;
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) posy -= 0.01f;
+
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) position.x -= 0.01f;
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) position.x += 0.01f;
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) position.y += 0.01f;
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) position.y -= 0.01f;
+    if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) position.z += 0.01f;
+    if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) position.z -= 0.01f;
 
     // rotation with arrow keys
+
     if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)  rotY += 0.02f;
     if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) rotY -= 0.02f;
     if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)    rotX += 0.02f;
@@ -340,11 +385,11 @@ void processInput(GLFWwindow *window)
     if (global_scale < 0.05f) global_scale = 0.05f;
 
     // animation toggle
-    bool space = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
-    if (spacePressed && !space) {
-        isOrbiting = !isOrbiting;
-    }
-    spacePressed = space;
+    // bool space = glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS;
+    // if (spacePressed && !space) {
+    //     isOrbiting = !isOrbiting;
+    // }
+    // spacePressed = space;
 }
 
 // glfw: whenever the window size changed (by OS or user resize) this callback function executes
