@@ -11,7 +11,8 @@ find_package(GLEW REQUIRED)
 add_executable(opengl
         main.cpp
         importobj.cpp
-        importobj.h)
+        importobj.h
+)
 
 target_link_libraries(opengl PRIVATE
         OpenGL::GL

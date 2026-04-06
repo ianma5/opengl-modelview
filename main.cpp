@@ -13,6 +13,10 @@
 #include <iostream>
 #include <sstream>
 
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+
+
 std::string importShaders(const std::string& filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
@@ -30,7 +34,7 @@ void normalizeVertices(std::vector<float>& vertices) {
     float minY = vertices[1], maxY = vertices[1];
     float minZ = vertices[2], maxZ = vertices[2];
 
-    for (size_t i = 0; i < vertices.size(); i += 6) {
+    for (size_t i = 0; i < vertices.size(); i += 8) {
         float x = vertices[i];
         float y = vertices[i + 1];
         float z = vertices[i + 2];
@@ -57,7 +61,7 @@ void normalizeVertices(std::vector<float>& vertices) {
 
     float scale = 1.8f / maxSize;
 
-    for (size_t i = 0; i < vertices.size(); i += 6) {
+    for (size_t i = 0; i < vertices.size(); i += 8) {
         vertices[i]     = (vertices[i]     - centerX) * scale;
         vertices[i + 1] = (vertices[i + 1] - centerY) * scale;
         vertices[i + 2] = (vertices[i + 2] - centerZ) * scale;
@@ -70,12 +74,13 @@ struct Object {
     unsigned int VAO = 0;
     unsigned int numVertices = 0;
     glm::vec3 center = glm::vec3(0.0f);
-    glm::vec3 color = glm::vec3(0.0f, 0.0f, 1.0f);
+    glm::vec3 color = glm::vec3(1.0f, 1.0f, 1.0f);
 
 };
 
+
 void setObj(Object& obj) {
-    obj.numVertices = obj.vertices.size() / 6; // account for the normals
+    obj.numVertices = obj.vertices.size() / 8; // account for the verts, normals, uvs
 
     glGenVertexArrays(1, &obj.VAO);
     glGenBuffers(1, &obj.VBO);
@@ -86,12 +91,16 @@ void setObj(Object& obj) {
     glBufferData(GL_ARRAY_BUFFER, obj.vertices.size() * sizeof(float), obj.vertices.data(), GL_STATIC_DRAW);
 
     // vertex position
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
     // the normals
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
+
+    // textures
+     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+     glEnableVertexAttribArray(2);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
@@ -199,7 +208,7 @@ int main()
     //std::vector<float> vertices;
 
 
-    if (!loadFile("./f-16.obj", obj1.vertices)) {
+    if (!loadFile("./Porsche_911_GT2.obj", obj1.vertices)) {
         return -1;
     }
     // if (!loadFile("./pawn.obj", obj2.vertices)) {
@@ -212,6 +221,32 @@ int main()
     //obj2.center = glm::vec3(0.8f,0.0f,0.0f);
 
     setObj(obj1);
+
+    // add textures
+    GLuint tex;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+
+    int w, h, c;
+    stbi_set_flip_vertically_on_load(true);
+    unsigned char* image = stbi_load("./texture.jpg", &w, &h, &c, STBI_rgb_alpha);
+
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
+    glGenerateMipmap(GL_TEXTURE_2D);
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    stbi_image_free(image);
+
+    glUseProgram(shaderProgram);
+    GLint location = glGetUniformLocation(shaderProgram, "uTex");
+    glUniform1i(location, 0); // read from texture unit 0
+    glActiveTexture(GL_TEXTURE0); // select it
+    glBindTexture(GL_TEXTURE_2D, tex); // bind texture to that unit
+
+
     //setObj(obj2);
     //unsigned int numVertices = vertices.size() / 3;
 
@@ -327,7 +362,7 @@ int main()
         glBindVertexArray(obj1.VAO);
         glUniformMatrix4fv(gpuMatrix, 1, GL_FALSE, glm::value_ptr(modelView));
         glUniformMatrix4fv(perspectiveMatrix, 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform3f(cameraPosition, position.x, position.y, position.z);
+        glUniform3f(cameraPosition, 0, 0, 0);
         glDrawArrays(GL_TRIANGLES, 0, obj1.numVertices);
 
         // Draw second obj
