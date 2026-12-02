@@ -122,7 +122,7 @@ const char* fragmentShaderSource = fs.c_str();
 
 // part d
 //float posx = 0.0f, posy = 0.0f, posz = 0.0f;
-glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f);
+glm::vec3 position = glm::vec3(0.0f, 0.0f, -1.5f);
 float rotX = 0.0f, rotY = 0.0f, rotZ = 0.0f;
 float global_scale = 1.0f;
 
@@ -216,7 +216,7 @@ int main()
     // }
     normalizeVertices(obj1.vertices);
     //normalizeVertices(obj2.vertices);
-    obj1.center = glm::vec3(-0.8f, 0.0f, 0.0f);
+    obj1.center = glm::vec3(0.0f, 0.0f, 0.0f);
 
     //obj2.center = glm::vec3(0.8f,0.0f,0.0f);
 

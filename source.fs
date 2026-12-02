@@ -58,7 +58,7 @@ void main()
     float spec = pow(max(dot(viewDir, reflectDir), 0.0), 32);
     vec3 specular = specularStrength * spec * lightColor;
 
-    vec3 lighting_result = (ambience + diffuse + specular) * objColor;
+    vec3 lighting_result = (ambience + diffuse + specular) * texColor;
     FragColor = vec4(lighting_result, 1.0);
 }
 
